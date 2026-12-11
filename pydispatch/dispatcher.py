@@ -327,17 +327,12 @@ def liveReceivers(receivers: AnyType) -> Iterator[AnyType]:
 
 
 
-def getAllReceivers( sender: AnyType = Any, signal: AnyType = Any ) -> Iterator[AnyType]:
-    """Get list of all receivers from global tables
-
-    This gets all receivers which should receive
-    the given signal from sender, each receiver should
-    be produced only once by the resulting generator
-    """
-    receivers = {}
+def _receiverLists(sender: AnyType, signal: AnyType) -> tuple[AnyType, ...]:
+    """The four lists of the connections table a signal from sender goes to,
+    each None or the table's own list"""
     own = connections.get(id(sender))
     anyone = connections.get(id(Any))
-    for found in (
+    return (
         # Receivers of *this* signal from *this* sender,
         own.get(signal) if own else None,
         # of *any* signal from *this* sender,
@@ -346,7 +341,17 @@ def getAllReceivers( sender: AnyType = Any, signal: AnyType = Any ) -> Iterator[
         anyone.get(signal) if anyone else None,
         # and of *any* signal from *any* sender.
         anyone.get(Any) if anyone else None,
-    ):
+    )
+
+def getAllReceivers( sender: AnyType = Any, signal: AnyType = Any ) -> Iterator[AnyType]:
+    """Get list of all receivers from global tables
+
+    This gets all receivers which should receive
+    the given signal from sender, each receiver should
+    be produced only once by the resulting generator
+    """
+    receivers = {}
+    for found in _receiverLists(sender, signal):
         for receiver in found or ():
             if receiver: # filter out dead instance-method weakrefs
                 try:
@@ -392,18 +397,30 @@ def send(signal: AnyType = Any, sender: AnyType = Anonymous, *arguments: AnyType
     possible to not have all receivers called if a raises an
     error.
     """
-    # Call each receiver with whatever arguments it can accept.
-    # Return a list of tuple pairs [(receiver, response), ... ].
-    responses = []
-    for receiver in liveReceivers(getAllReceivers(sender, signal)):
-        response = robustapply.robustApply(
-            receiver,
-            *arguments,
-            signal=signal,
-            sender=sender,
-            **named
-        )
-        responses.append((receiver, response))
+    # The receivers are those of liveReceivers(getAllReceivers(sender, signal)),
+    # found in one loop that follows each weak reference once.
+    everything = {'signal': signal, 'sender': sender, **named}
+    responses: list[AnyType] = []
+    called: set[AnyType] = set()
+    apply = robustapply.robustApply
+    for found in _receiverLists(sender, signal):
+        for reference in found or ():
+            if isinstance(reference, WEAKREF_TYPES):
+                receiver = reference()
+                if receiver is None:
+                    continue
+            elif reference:
+                receiver = reference
+            else:
+                continue
+            try:
+                if reference in called:
+                    continue
+                called.add(reference)
+            except TypeError:
+                # A receiver that cannot be hashed is not called.
+                continue
+            responses.append((receiver, apply(receiver, *arguments, **everything)))
     return responses
 def sendExact( signal: AnyType = Any, sender: AnyType = Anonymous, *arguments: AnyType,
                **named: AnyType ) -> list[AnyType]:
