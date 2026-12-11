@@ -301,10 +301,12 @@ def getReceivers( sender: AnyType = Any, signal: AnyType = Any ) -> list[AnyType
     to retrieve the actual receiver objects as an iterable
     object.
     """
-    try:
-        return connections[id(sender)][signal]
-    except KeyError:
+    # Asked four times for each send, and mostly of a pair nothing is connected
+    # to: a test costs less than raising and catching a KeyError.
+    signals = connections.get(id(sender))
+    if signals is None:
         return []
+    return signals.get(signal) or []
 
 def liveReceivers(receivers: AnyType) -> Iterator[AnyType]:
     """Filter sequence of receivers to get resolved, live receivers
@@ -333,17 +335,19 @@ def getAllReceivers( sender: AnyType = Any, signal: AnyType = Any ) -> Iterator[
     be produced only once by the resulting generator
     """
     receivers = {}
-    for set in (
-        # Get receivers that receive *this* signal from *this* sender.
-        getReceivers( sender, signal ),
-        # Add receivers that receive *any* signal from *this* sender.
-        getReceivers( sender, Any ),
-        # Add receivers that receive *this* signal from *any* sender.
-        getReceivers( Any, signal ),
-        # Add receivers that receive *any* signal from *any* sender.
-        getReceivers( Any, Any ),
+    own = connections.get(id(sender))
+    anyone = connections.get(id(Any))
+    for found in (
+        # Receivers of *this* signal from *this* sender,
+        own.get(signal) if own else None,
+        # of *any* signal from *this* sender,
+        own.get(Any) if own else None,
+        # of *this* signal from *any* sender,
+        anyone.get(signal) if anyone else None,
+        # and of *any* signal from *any* sender.
+        anyone.get(Any) if anyone else None,
     ):
-        for receiver in set:
+        for receiver in found or ():
             if receiver: # filter out dead instance-method weakrefs
                 try:
                     if receiver not in receivers:
