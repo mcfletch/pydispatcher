@@ -103,3 +103,79 @@ def test_a_function_and_a_strong_receiver_are_called():
     dispatcher.connect(lambda signal: heard.append('strong'), 'kinds', sender, weak=False)  # noqa: ARG005 the dispatcher names the signal the receiver is called with
     dispatcher.send('kinds', sender)
     assert heard == ['function', 'strong']
+
+
+class Tapped:
+    def __init__(self):
+        self.heard = []
+
+    def tapped(self, signal, sender):
+        self.heard.append((signal, sender))
+
+
+def test_a_tap_is_called_with_the_signal_and_sender_of_every_send():
+    tapped, sender = Tapped(), Sender()
+    dispatcher.tap(tapped.tapped)
+    try:
+        dispatcher.send('one', sender)
+        dispatcher.send('two', sender, value=3)
+        dispatcher.send('three')
+    finally:
+        dispatcher.untap(tapped.tapped)
+    assert tapped.heard == [('one', sender), ('two', sender), ('three', dispatcher.Anonymous)]
+
+
+def test_a_tap_is_called_after_the_receivers_and_is_not_among_the_responses():
+    heard = []
+    sender = Sender()
+    listener = Listener(heard, 'receiver')
+
+    class Late:
+        def tapped(self, signal, sender):  # noqa: ARG002 a tap is called with the signal and the sender
+            heard.append('tap')
+
+    late = Late()
+    dispatcher.connect(listener.hear, 'order', dispatcher.Any)
+    dispatcher.tap(late.tapped)
+    try:
+        responses = dispatcher.send('order', sender)
+    finally:
+        dispatcher.untap(late.tapped)
+        dispatcher.disconnect(listener.hear, 'order', dispatcher.Any)
+    assert heard == ['receiver', 'tap']
+    assert len(responses) == 1
+
+
+def test_a_tap_that_is_let_go_is_not_called_and_is_dropped():
+    tapped = Tapped()
+    dispatcher.tap(tapped.tapped)
+    before = len(dispatcher._taps)  # noqa: SLF001 the table of taps is what is checked
+    del tapped
+    dispatcher.send('after', Sender())
+    assert len(dispatcher._taps) == before - 1  # noqa: SLF001 the table of taps is what is checked
+
+
+def test_a_tap_made_strong_lives_until_it_is_removed():
+    heard = []
+
+    def strong(signal, sender):  # noqa: ARG001 a tap is called with the signal and the sender
+        heard.append(signal)
+
+    dispatcher.tap(strong, weak=False)
+    try:
+        dispatcher.send('kept', Sender())
+    finally:
+        dispatcher.untap(strong)
+    dispatcher.send('removed', Sender())
+    assert heard == ['kept']
+
+
+def test_a_tap_made_twice_is_called_once():
+    tapped = Tapped()
+    dispatcher.tap(tapped.tapped)
+    dispatcher.tap(tapped.tapped)
+    try:
+        dispatcher.send('twice', Sender())
+    finally:
+        dispatcher.untap(tapped.tapped)
+    assert len(tapped.heard) == 1

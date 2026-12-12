@@ -421,7 +421,53 @@ def send(signal: AnyType = Any, sender: AnyType = Anonymous, *arguments: AnyType
                 # A receiver that cannot be hashed is not called.
                 continue
             responses.append((receiver, apply(receiver, *arguments, **everything)))
+    if _taps:
+        _tapped(signal, sender)
     return responses
+
+
+#: References to the receivers of :func:`tap`, each called to give the receiver or None where it has gone.
+_taps: list[AnyType] = []
+
+
+def _strong(receiver: AnyType) -> AnyType:
+    """A reference that answers ``receiver`` for as long as it is held."""
+    return lambda: receiver
+
+
+def tap(receiver: AnyType, weak: bool = True) -> None:
+    """Call ``receiver(signal, sender)`` for every signal sent, after the receivers connected to it.
+
+    A tap is for a receiver of every signal of every sender that needs nothing else of the send: it is called with the signal and the
+    sender and with none of the named arguments, and :func:`send` does not look at what it answers or put it in the responses.  It is called
+    without the argument matching of :func:`~pydispatch.robustapply.robustApply`, which a receiver connected to ``Any`` and ``Any`` pays for
+    on each signal.
+
+    weak -- whether to hold the receiver by a weak reference, as :func:`connect` does; a tap whose receiver has gone is dropped by the next send.
+    """
+    if any(each() == receiver for each in _taps):
+        return
+    _taps.append(saferef.safeRef(receiver) if weak else _strong(receiver))
+
+
+def untap(receiver: AnyType) -> None:
+    """Stop calling ``receiver``, which :func:`tap` was given; one that was not given is ignored."""
+    _taps[:] = [each for each in _taps if each() not in (None, receiver)]
+
+
+def _tapped(signal: AnyType, sender: AnyType) -> None:
+    """Call the taps with ``signal`` and ``sender``, and drop those whose receivers have gone."""
+    gone = False
+    for reference in tuple(_taps):
+        receiver = reference()
+        if receiver is None:
+            gone = True
+        else:
+            receiver(signal, sender)
+    if gone:
+        _taps[:] = [each for each in _taps if each() is not None]
+
+
 def sendExact( signal: AnyType = Any, sender: AnyType = Anonymous, *arguments: AnyType,
                **named: AnyType ) -> list[AnyType]:
     """Send signal only to those receivers registered for exact message
