@@ -32,6 +32,21 @@ class DispatcherTests(unittest.TestCase):
         disconnect( x, signal, a )
         assert len(list(getAllReceivers(a,signal))) == 0
         self._isclean()
+    def test_send_preserves_keywords_after_optional_positional_only_parameter(self):
+        sender = Dummy()
+
+        def receiver(prefix="default", /, signal=None, payload=None):
+            return prefix, signal, payload
+
+        dispatcher.connect(receiver, 'payload', sender)
+        try:
+            self.assertEqual(
+                dispatcher.send('payload', sender, payload=42),
+                [(receiver, ("default", "payload", 42))],
+            )
+        finally:
+            dispatcher.disconnect(receiver, 'payload', sender)
+
     def testAnonymousSend(self):
         a = Dummy()
         signal = 'this'
