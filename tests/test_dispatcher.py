@@ -47,6 +47,23 @@ class DispatcherTests(unittest.TestCase):
         finally:
             dispatcher.disconnect(receiver, 'payload', sender)
 
+    def test_send_to_method_taking_sender_positionally_only(self):
+        sender = Dummy()
+
+        class Receiver:
+            def handler(self, sender, /):
+                return sender
+
+        handler = Receiver().handler
+        dispatcher.connect(handler, 'sig', sender)
+        try:
+            self.assertEqual(
+                dispatcher.send('sig', sender, sender),
+                [(handler, sender)],
+            )
+        finally:
+            dispatcher.disconnect(handler, 'sig', sender)
+
     def testAnonymousSend(self):
         a = Dummy()
         signal = 'this'

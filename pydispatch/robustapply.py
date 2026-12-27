@@ -64,12 +64,11 @@ SIGNATURE_CACHE_SIZE = 4096
 
 @lru_cache(maxsize=SIGNATURE_CACHE_SIZE)
 def _signature(codeObject: CodeType) -> tuple[bool, int, tuple[str, ...],
-                                             tuple[str, ...],
                                              tuple[str, ...]]:
     """What robustApply needs to know about a receiver's parameters
 
-    Returns ``(has_varnames, posonly_count, positional_names,
-    posnamed_arguments, named_onlyarguments)``.
+    Returns ``(has_varnames, posonly_count, posnamed_arguments,
+    named_onlyarguments)``.
 
     ``co_varnames`` lists the parameters first -- positional-or-keyword
     (``co_argcount`` of them) then keyword-only (``co_kwonlyargcount``) --
@@ -85,7 +84,6 @@ def _signature(codeObject: CodeType) -> tuple[bool, int, tuple[str, ...],
     return (
         bool(codeObject.co_flags & VAR_NAMES),
         posonly_count,
-        codeObject.co_varnames[0:argcount],
         codeObject.co_varnames[posonly_count:argcount],
         codeObject.co_varnames[argcount : argcount + kwonly_count],
     )
@@ -103,30 +101,37 @@ def robustApply(receiver: Any, *arguments: Any, **named: Any) -> Any:
         (
             has_varnames,
             posonly_count,
-            positional_names,
             posnamed_arguments,
             named_onlyarguments,
         ) = _signature(codeObject)
 
+        # How many of the keyword-capable parameters the bound object and
+        # ``arguments`` fill. Positional-only parameters come first and have no
+        # keyword name, so they are counted off.
+        filled = startIndex + len(arguments) - posonly_count
+
         # Implements: You can't have a parameter in both args and keywords, reporting an easily debugged message
-        # Implements: You can't have a posonly arg in named (as a side effect of the above)
-        bound_count = startIndex + len(arguments)
-        for name in positional_names[startIndex:bound_count]:
-            if name in named:
-                raise TypeError(
-                    """Argument %r specified both positionally and as a keyword for calling %r"""
-                    % (
-                        name,
-                        receiver,
+        if filled > 0:
+            # The bound object's own parameter is skipped, unless it is
+            # positional-only and so already counted off.
+            for name in posnamed_arguments[0 if posonly_count else startIndex:filled]:
+                if name in named:
+                    raise TypeError(
+                        """Argument %r specified both positionally and as a keyword for calling %r"""
+                        % (
+                            name,
+                            receiver,
+                        )
                     )
-                )
+        else:
+            filled = 0
         # Implements: You can only passed keyword parameters if the parameter exists and is not a
         # positional-only parameter or a varargs or varkeywords paramter. Note that this silently
         # drops TypeErrors for passing the name of the varargs or varkeyword variables because it
         # only allows through the valid arg-names for the function
         if not has_varnames:
             acceptable = (
-                posnamed_arguments[max(0, bound_count - posonly_count) :] + named_onlyarguments
+                posnamed_arguments[filled:] + named_onlyarguments
             )
             # fc does not have a **kwds type parameter, therefore
             # remove unacceptable arguments.

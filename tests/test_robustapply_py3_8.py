@@ -78,6 +78,34 @@ class TestCases(unittest.TestCase):
         with self.assertRaises(TypeError):
             robustApply(target.handler, 10, value=20)
 
+    def test_supplied_positional_only_name_as_keyword(self):
+        """A keyword cannot conflict with a positional-only parameter."""
+
+        def plain(sender, /):
+            return sender
+
+        class Receiver:
+            def method(self, sender, /):
+                return sender
+
+        for receiver in (plain, Receiver().method):
+            self.assertEqual(robustApply(receiver, 1, sender=2), 1)
+
+    def test_supplied_positional_only_name_reaches_var_keywords(self):
+        """With ``**kwargs``, the keyword is passed through, as in Python."""
+
+        def plain(sender, /, **kwargs):
+            return sender, kwargs
+
+        class Receiver:
+            def method(self, sender, /, **kwargs):
+                return sender, kwargs
+
+        for receiver in (plain, Receiver().method):
+            self.assertEqual(
+                robustApply(receiver, 1, sender=2), (1, {'sender': 2})
+            )
+
     def test_prevent_passing_varargs(self):
         """Verify that passing varargs parameter name will not cause TypeError"""
 

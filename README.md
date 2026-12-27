@@ -59,3 +59,7 @@ code object, which never changes, so they are derived once and reused --
 `robustapply.SIGNATURE_CACHE_SIZE` bounds how many are remembered. A call with
 no keyword arguments needs no signature at all, since there is nothing to
 subset.
+
+A positional-only parameter cannot be filled by keyword. A keyword with the
+same name as one goes into the receiver's `**kwargs` where it has them, and is
+dropped where it does not.
