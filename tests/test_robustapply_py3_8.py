@@ -31,6 +31,53 @@ class TestCases(unittest.TestCase):
 
         self.assertRaises(TypeError, robustApply, foo, a=0, b=3, c=4, d=5, e=8)
 
+    def test_optional_positional_only(self):
+        """Omitted positional-only defaults must not hide valid keywords."""
+
+        def receiver(a=1, /, b=2, c=3, *, d=4):
+            return a, b, c, d
+
+        self.assertEqual(
+            robustApply(receiver, b=20, c=30, d=40, unrelated=True),
+            (1, 20, 30, 40),
+        )
+        self.assertEqual(
+            robustApply(receiver, 10, b=20, c=30, d=40),
+            (10, 20, 30, 40),
+        )
+
+    def test_optional_positional_only_bound_method(self):
+        """The implicit receiver occupies a positional slot of its own."""
+
+        class Receiver:
+            def handler(self, a=1, /, b=2, c=3, d=4):
+                return a, b, c, d
+
+        target = Receiver()
+        self.assertEqual(
+            robustApply(target.handler, b=20, c=30, d=40, unrelated=True),
+            (1, 20, 30, 40),
+        )
+        self.assertEqual(
+            robustApply(target.handler, 10, b=20, c=30, d=40),
+            (10, 20, 30, 40),
+        )
+
+    def test_bound_receiver_name_is_not_a_keyword_parameter(self):
+        """Extra keywords cannot bind the object of an already-bound method."""
+
+        class Receiver:
+            def handler(self, value=1, *, signal=2):
+                return value, signal
+
+        target = Receiver()
+        self.assertEqual(
+            robustApply(target.handler, 10, self=object(), signal=20),
+            (10, 20),
+        )
+        with self.assertRaises(TypeError):
+            robustApply(target.handler, 10, value=20)
+
     def test_prevent_passing_varargs(self):
         """Verify that passing varargs parameter name will not cause TypeError"""
 
