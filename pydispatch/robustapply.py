@@ -110,7 +110,8 @@ def robustApply(receiver: Any, *arguments: Any, **named: Any) -> Any:
 
         # Implements: You can't have a parameter in both args and keywords, reporting an easily debugged message
         # Implements: You can't have a posonly arg in named (as a side effect of the above)
-        for name in positional_names[0 : len(arguments)]:
+        bound_count = startIndex + len(arguments)
+        for name in positional_names[startIndex:bound_count]:
             if name in named:
                 raise TypeError(
                     """Argument %r specified both positionally and as a keyword for calling %r"""
@@ -125,7 +126,7 @@ def robustApply(receiver: Any, *arguments: Any, **named: Any) -> Any:
         # only allows through the valid arg-names for the function
         if not has_varnames:
             acceptable = (
-                posnamed_arguments[len(arguments) - posonly_count :] + named_onlyarguments
+                posnamed_arguments[max(0, bound_count - posonly_count) :] + named_onlyarguments
             )
             # fc does not have a **kwds type parameter, therefore
             # remove unacceptable arguments.
