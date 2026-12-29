@@ -109,6 +109,30 @@ class TestCases(unittest.TestCase):
         robustApply(target.handler, signal="s", sender="unwanted")
         self.assertEqual(target.calls, ["s"])
 
+    def test_a_call_attribute_of_the_instance_is_called(self):
+        """``callable()`` is False for an instance whose class has no ``__call__``."""
+
+        class Target:
+            pass
+
+        target = Target()
+        target.__call__ = lambda value: value
+        self.assertEqual(robustApply(target, value=1, other=2), 1)
+
+    def test_a_proxy_that_finds_call_through_getattr_is_called(self):
+        class Target:
+            def __call__(self, value):
+                return value
+
+        class Proxy:
+            def __init__(self, target):
+                self.target = target
+
+            def __getattr__(self, name):
+                return getattr(self.target, name)
+
+        self.assertEqual(robustApply(Proxy(Target()), value=1, other=2), 1)
+
 
 def getSuite():
     return unittest.makeSuite(TestCases, 'test')
