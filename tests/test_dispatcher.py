@@ -150,10 +150,15 @@ class DispatcherTests(unittest.TestCase):
             raise ValueError( signal )
         a = object()
         connect( fails, Any, a )
-        result = robust.sendRobust(signal,a, a=a)
+        try:
+            result = robust.sendRobust(signal,a, a=a)
+        finally:
+            # The traceback of the error holds the receiver until a garbage collection.
+            disconnect( fails, Any, a )
         err = result[0][1]
         assert isinstance( err, ValueError )
         assert err.args == (signal,)
+        self._isclean()
     def testParameterRepr(self):
         assert repr(dispatcher.Any) == '_Any', repr(dispatcher.Any)
         assert str(dispatcher.Any) == '_Any', str(dispatcher.Any)
