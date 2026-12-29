@@ -55,10 +55,10 @@ trustworthy, and a stale "registered" costs one scan and nothing else.
 
 **Calling a receiver.** `robustApply` passes a receiver only the arguments it
 will accept, which means knowing its parameters. Those come from the receiver's
-code object, so they are derived once for each and reused --
-`robustapply.SIGNATURE_CACHE_SIZE` bounds how many are remembered. A call with
-no keyword arguments needs no signature at all, since there is nothing to
-subset.
+code object, so they are derived once for each and reused, at a cost that does
+not depend on the length of the receiver. `robustapply.SIGNATURE_CACHE_SIZE`
+bounds how many are remembered. A call with no keyword arguments needs no
+signature at all, since there is nothing to subset.
 
 A positional-only parameter cannot be filled by keyword. A keyword with the
 same name as one goes into the receiver's `**kwargs` where it has them, and is

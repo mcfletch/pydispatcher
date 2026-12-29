@@ -1,10 +1,9 @@
+from unittest import mock
 from pydispatch.robustapply import *
 from pydispatch import robustapply
 
 import unittest
 
-# The cache behind robustApply, whose hit and miss counts these tests read.
-signature = robustapply._signature  # noqa: SLF001 the tests measure the signature cache
 
 
 def noArgument():
@@ -33,26 +32,55 @@ class TestCases(unittest.TestCase):
         """Raise error on duplication of a particular argument"""
         self.assertRaises(TypeError, robustApply, oneArgument, "this", blah="that")
 
-    def test_signature_is_derived_once_per_code_object(self):
-        """Everything robustApply needs about a receiver comes from its code
-        object, which never changes: derive it once and reuse it."""
-        signature.cache_clear()
-        for _ in range(5):
-            robustApply(twoArgument, "this", other="that")
-        info = signature.cache_info()
-        self.assertEqual(info.misses, 1)
-        self.assertEqual(info.hits, 4)
+    def test_the_code_of_a_receiver_is_not_hashed(self):
+        """Hashing a code object reads all of it, so a call would cost more the longer the receiver is; one with an unhashable constant has no hash."""
+
+        def receiver(value=None):
+            return value, "constant"
+
+        code = receiver.__code__
+        receiver.__code__ = code.replace(co_consts=(*code.co_consts, ["unhashable"]))
+        with self.assertRaises(TypeError):
+            hash(receiver.__code__)
+        self.assertEqual(robustApply(receiver, value=1, other=2), (1, "constant"))
+
+    def test_the_signature_of_a_receiver_is_derived_once(self):
+        """What a receiver accepts comes from its code object, which never changes."""
+
+        def receiver(value=None):
+            return value
+
+        with mock.patch.object(robustapply, "_signature", wraps=robustapply._signature) as derive:  # noqa: SLF001 the test counts the derivations
+            for each in range(5):
+                self.assertEqual(robustApply(receiver, value=each, other=2), each)
+        self.assertEqual(derive.call_count, 1)
+
+    def test_a_receiver_given_other_code_is_called_by_its_new_signature(self):
+        def receiver(value=None):
+            return value
+
+        def other(other=None):
+            return other
+
+        self.assertEqual(robustApply(receiver, value=1, other=2), 1)
+        receiver.__code__ = other.__code__
+        self.assertEqual(robustApply(receiver, value=1, other=2), 2)
+
+    def test_the_number_of_signatures_held_is_bounded(self):
+        with mock.patch.object(robustapply, "SIGNATURE_CACHE_SIZE", 3), mock.patch.object(robustapply, "_signatures", {}) as held:
+            for each in range(10):
+                receiver = eval("lambda value: value + %d" % each)  # noqa: S307 a code object of its own for each
+                self.assertEqual(robustApply(receiver, value=1, other=2), 1 + each)
+                self.assertLessEqual(len(held), 3)
 
     def test_a_call_with_no_keywords_needs_no_signature_at_all(self):
         """With nothing to subset, there is nothing to look up."""
-        signature.cache_clear()
-        robustApply(twoArgument, "this", "that")
-        info = signature.cache_info()
-        self.assertEqual((info.misses, info.hits), (0, 0))
+        with mock.patch.object(robustapply, "_signature") as signature:
+            robustApply(twoArgument, "this", "that")
+        signature.assert_not_called()
 
     def test_distinct_signatures_are_not_confused(self):
         """Receivers are told apart by code object, not by name or arity."""
-        signature.cache_clear()
         seen = []
 
         def keyworded(alpha, **rest):

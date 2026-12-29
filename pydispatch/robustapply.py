@@ -6,7 +6,6 @@ and subset the given arguments to match only
 those which are acceptable.
 """
 import sys
-from functools import lru_cache
 from types import CodeType, FunctionType, MethodType
 from typing import Any as AnyType, Callable
 
@@ -53,16 +52,16 @@ def function(receiver: AnyType) -> tuple[Callable[..., AnyType], CodeType, int]:
 VAR_ARGS = 4
 VAR_NAMES = 8
 
-# A code object is immutable, so what a receiver will accept never changes.
-# Deriving it per call put a signature walk in front of every dispatch, which a
-# scene with many receivers on one signal pays over and over. Bounded rather
-# than unbounded because a process that compiles code at runtime would
-# otherwise accumulate an entry per generated code object; the number of
-# distinct receiver definitions in a program is far below this.
+#: How many receivers' signatures are remembered; all are let go when there are
+#: more, so that a process which compiles code as it runs does not keep it all.
 SIGNATURE_CACHE_SIZE = 4096
+# { id(code object) : (code object, its _signature) }. Hashing a code object
+# reads all of it, so it is found by id(), at a cost that does not depend on the
+# length of the receiver. The entry holds the code object, so no other has its id.
+_signatures: dict[int, tuple[CodeType, tuple[bool, int, tuple[str, ...],
+                                             tuple[str, ...]]]] = {}
 
 
-@lru_cache(maxsize=SIGNATURE_CACHE_SIZE)
 def _signature(codeObject: CodeType) -> tuple[bool, int, tuple[str, ...],
                                              tuple[str, ...]]:
     """What robustApply needs to know about a receiver's parameters
@@ -98,12 +97,17 @@ def robustApply(receiver: AnyType, *arguments: AnyType, **named: AnyType) -> Any
     """
     receiver, codeObject, startIndex = function(receiver)
     if named:
+        known = _signatures.get(id(codeObject))
+        if known is None:
+            if len(_signatures) >= SIGNATURE_CACHE_SIZE:
+                _signatures.clear()
+            known = _signatures[id(codeObject)] = (codeObject, _signature(codeObject))
         (
             has_varnames,
             posonly_count,
             posnamed_arguments,
             named_onlyarguments,
-        ) = _signature(codeObject)
+        ) = known[1]
 
         # How many of the keyword-capable parameters the bound object and
         # ``arguments`` fill. Positional-only parameters come first and have no
