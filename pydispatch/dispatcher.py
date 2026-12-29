@@ -26,10 +26,10 @@ Internal attributes:
         vs. the original code.)
 """
 import weakref
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 # `Any` is this module's own public singleton -- the "any sender" marker --
 # so typing's is aliased rather than imported under its own name.
-from typing import Any as AnyType
+from typing import Any as AnyType, Optional
 
 from pydispatch import saferef, robustapply, errors
 
@@ -437,10 +437,13 @@ def _strong(receiver: AnyType) -> AnyType:
 
 
 def tap(receiver: AnyType, weak: bool = True) -> None:
-    """Call ``receiver(signal, sender)`` for every signal sent, after the receivers connected to it.
+    """Call ``receiver(signal, sender)`` for every signal sent with :func:`send` or :func:`~pydispatch.robust.sendRobust`,
+    after the receivers connected to it.
+
+    :func:`sendExact` calls no tap, as it calls no receiver connected to ``Any``.
 
     A tap is for a receiver of every signal of every sender that needs nothing else of the send: it is called with the signal and the
-    sender and with none of the named arguments, and :func:`send` does not look at what it answers or put it in the responses.  It is called
+    sender and with none of the named arguments, and what it returns is not in the responses.  It is called
     without the argument matching of :func:`~pydispatch.robustapply.robustApply`, which a receiver connected to ``Any`` and ``Any`` pays for
     on each signal.
 
@@ -456,15 +459,24 @@ def untap(receiver: AnyType) -> None:
     _taps[:] = [each for each in _taps if each() not in (None, receiver)]
 
 
-def _tapped(signal: AnyType, sender: AnyType) -> None:
-    """Call the taps with ``signal`` and ``sender``, and drop those whose receivers have gone."""
+def _tapped(signal: AnyType, sender: AnyType, failed: Optional[Callable[[AnyType], None]] = None) -> None:
+    """Call the taps with ``signal`` and ``sender``, and drop those whose receivers have gone.
+
+    failed -- called with the receiver, while its exception is handled, for each tap that raises an Exception, after which the
+        rest are called; without it the exception propagates.
+    """
     gone = False
     for reference in tuple(_taps):
         receiver = reference()
         if receiver is None:
             gone = True
-        else:
+            continue
+        try:
             receiver(signal, sender)
+        except Exception:
+            if failed is None:
+                raise
+            failed(receiver)
     if gone:
         _taps[:] = [each for each in _taps if each() is not None]
 

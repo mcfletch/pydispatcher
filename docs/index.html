@@ -175,12 +175,13 @@ receiver in order and cause conflicts if named parameters are specified
 which match their names. Generally it is advisable to use named
 arguments when defining sending messages.</p>
 <h3>Taps</h3>
-<p>A receiver of every signal of every sender, which needs nothing of a signal but its name and
+<p>A receiver of every signal sent with <code>send</code> or <code>sendRobust</code>, which needs nothing of a signal but its name and
 its sender, is registered with <code>dispatcher.tap( receiver )</code> in place of a connection to
 <code>Any</code> and <code>Any</code>. A tap is called as <code>receiver( signal, sender )</code>,
 after the receivers connected to the signal, with no named arguments and without the argument
-matching of <code>robustApply</code>; what it answers is not put in the responses of
-<code>send</code>. The reference to a tap's receiver is weak, as a connection's is, unless
+matching of <code>robustApply</code>; what it returns is not in the
+responses. <code>sendExact</code> calls no tap, as it calls no receiver connected to <code>Any</code>. An error
+raised by a tap propagates from <code>send</code>, and <code>sendRobust</code> logs it. The reference to a tap's receiver is weak, as a connection's is, unless
 <code>weak=False</code> is given. <code>dispatcher.untap( receiver )</code> removes it.</p>
 <pre>def watch( signal, sender ):
     print( 'sent', signal, 'by', sender )
@@ -224,10 +225,16 @@ objects.
 <h2>Release Notes</h2>
 
 <ul>
-  <li>Version 2.0.8
+  <li>Version 3.0.0
     <ul>
-      <li>Python3.8 positional-only and keyword-only robustapply fixes (allows use of keyword only arguments in handlers)</li>
-      <li>Prevent the passing of keywords that match positional-only parameters, or the varargs or varnames parameter names. Note that this is only enforced if there is no varnames.</li>
+      <li>Python 3.9 or later is required; 2.0.7 is the last release for older versions</li>
+      <li>Receivers with keyword-only parameters are supported, and are passed <code>signal</code>, <code>sender</code> and named arguments through them</li>
+      <li>Keywords that name a positional-only parameter, <code>*args</code>, a local variable or a bound <code>self</code> no longer raise "specified both positionally and as a keyword"</li>
+      <li><code>dispatcher.tap()</code> and <code>untap()</code>: receivers of every <code>send</code> and <code>sendRobust</code></li>
+      <li><code>connect()</code> and <code>send()</code> are faster where a sender has many receivers</li>
+      <li><code>send()</code> no longer calls <code>getAllReceivers()</code>, <code>getReceivers()</code> or <code>liveReceivers()</code>, so replacing those does not change it</li>
+      <li>Every <code>onDelete</code> callback given for a bound method is called, once each</li>
+      <li>Type annotations (<code>py.typed</code>)</li>
     </ul>
   </li>
   <li>Version 2.0.7

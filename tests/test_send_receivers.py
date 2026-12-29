@@ -1,5 +1,6 @@
 """Which receivers a send calls, in what order, and what it does to find them."""
 from pydispatch import dispatcher, saferef
+from pydispatch.robust import sendRobust
 
 
 class Listener:
@@ -179,3 +180,51 @@ def test_a_tap_made_twice_is_called_once():
     finally:
         dispatcher.untap(tapped.tapped)
     assert len(tapped.heard) == 1
+
+
+def test_send_robust_calls_the_taps_after_the_receivers():
+    order, sender = [], Sender()
+
+    def receiver():
+        order.append('receiver')
+        return 'answer'
+
+    def tapped(signal, sender):
+        order.append((signal, sender))
+        return 'not a response'
+
+    dispatcher.connect(receiver, signal='one', sender=sender)
+    dispatcher.tap(tapped)
+    try:
+        assert sendRobust('one', sender, payload=1) == [(receiver, 'answer')]
+    finally:
+        dispatcher.untap(tapped)
+    assert order == ['receiver', ('one', sender)]
+
+
+def test_send_robust_logs_the_error_of_a_tap_and_calls_the_others(caplog):
+    tapped, sender = Tapped(), Sender()
+
+    def failing(signal, sender):  # noqa: ARG001 a tap is called with the signal and the sender
+        raise ValueError('a tap that fails')
+
+    dispatcher.tap(failing)
+    dispatcher.tap(tapped.tapped)
+    try:
+        assert sendRobust('one', sender) == []
+    finally:
+        dispatcher.untap(failing)
+        dispatcher.untap(tapped.tapped)
+    assert tapped.heard == [('one', sender)]
+    [record] = caplog.records
+    assert record.exc_info[0] is ValueError
+
+
+def test_send_exact_calls_no_tap():
+    tapped, sender = Tapped(), Sender()
+    dispatcher.tap(tapped.tapped)
+    try:
+        dispatcher.sendExact('one', sender)
+    finally:
+        dispatcher.untap(tapped.tapped)
+    assert tapped.heard == []
