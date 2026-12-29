@@ -3,10 +3,29 @@ import pydoc
 import inspect
 import os
 import sys
-from urllib.request import pathname2url
+
+
+#: The stylesheet's class for the background color of each kind of section.
+SECTION_CLASSES = {
+    "#aa55cc": "pkg-content",
+    "#ee77aa": "index",
+    "#eeaa77": "functions",
+    "#55aa55": "data",
+    "#7799ee": "author",
+}
+
+#: What a module holds that says where or how it was imported, or which release
+#: it is of: the pages are kept between releases and made on any machine.
+UNLISTED = {
+    "__annotations__", "__builtins__", "__cached__", "__doc__", "__file__",
+    "__loader__", "__path__", "__spec__", "__version__",
+}
 
 
 class DefaultFormatter(pydoc.HTMLDoc):
+    #: The packages that have pages, the only ones linked to.
+    documented = ()
+
     def heading(self, *args):
         try:
             return super().heading(*args)
@@ -16,20 +35,26 @@ class DefaultFormatter(pydoc.HTMLDoc):
             del args[1:3]
             return super().heading(*args)
 
-    def section(self, *args):
-        try:
-            # Python 3.11 uses a class instead of colors
-            py311_args = list(args)
-            del py311_args[1:3]
-            cls = '-'.join(['section', *(args[0].lower().split())])
-            py311_args.insert(1, cls)
-            return super().section(*py311_args)
-        except TypeError:
-            return super().section(*args)
+    def section(self, title, *args):
+        # Python 3.11 names a class of its stylesheet where earlier ones take
+        # two colors.  Its own calls name one already.
+        if sys.version_info >= (3, 11) and args[0].startswith("#"):
+            args = (SECTION_CLASSES[args[1]], *args[2:])
+        return super().section(title, *args)
+
+    def page(self, title, contents):
+        """The page, with the stylesheet Python 3.11 and later rely on within it"""
+        page = super().page(title, contents)
+        if sys.version_info >= (3, 11):
+            style = os.path.join(os.path.dirname(pydoc.__file__), "pydoc_data", "_pydoc.css")
+            with open(style) as file:
+                page = page.replace("</head>", "<style>\n%s</style>\n</head>" % file.read(), 1)
+        return page
 
     def docmodule(self, object, name=None, mod=None, packageContext=None, *ignored):  # noqa: ARG002 the signature pydoc.HTMLDoc.docmodule is called with
         """Produce HTML documentation for a module object."""
         name = object.__name__  # ignore the passed-in name
+        self.documented = tuple(packageContext.baseSpecifiers)
         parts = name.split(".")
         links = []
         for i in range(len(parts) - 1):
@@ -39,26 +64,8 @@ class DefaultFormatter(pydoc.HTMLDoc):
             )
         linkedname = ".".join(links + parts[-1:])
         head = "<big><big><strong>%s</strong></big></big>" % linkedname
-        try:
-            path = inspect.getabsfile(object)
-            url = path
-            if sys.platform == "win32":
-                url = pathname2url(path)
-            filelink = '<a href="file:%s">%s</a>' % (url, path)
-        except TypeError:
-            filelink = "(built-in)"
-        info = []
-        if hasattr(object, "__version__"):
-            version = str(object.__version__)
-            if version[:11] == "$" + "Revision: " and version[-1:] == "$":
-                version = version[11:-1].strip()
-            info.append("version %s" % self.escape(version))
-        if hasattr(object, "__date__"):
-            info.append(self.escape(str(object.__date__)))
-        if info:
-            head = head + " (%s)" % ", ".join(info)
         result = self.heading(
-            head, "#ffffff", "#7799ee", '<a href=".">index</a><br>' + filelink
+            head, "#ffffff", "#7799ee", '<a href="../index.html">index</a>'
         )
 
         modules = inspect.getmembers(object, inspect.ismodule)
@@ -72,7 +79,7 @@ class DefaultFormatter(pydoc.HTMLDoc):
             for base in value.__bases__:
                 key, modname = base.__name__, base.__module__
                 module = sys.modules.get(modname)
-                if modname != name and module and hasattr(module, key):
+                if modname != name and self.hasPage(modname) and hasattr(module, key):
                     if getattr(module, key) is base:
                         if key not in cdict:
                             cdict[key] = cdict[base] = modname + ".html#" + key
@@ -85,7 +92,7 @@ class DefaultFormatter(pydoc.HTMLDoc):
                     fdict[value] = fdict[key]
         data = []
         for key, value in inspect.getmembers(object, pydoc.isdata):
-            if key not in ["__builtins__", "__doc__"]:
+            if key not in UNLISTED:
                 data.append((key, value))
 
         doc = self.markup(pydoc.getdoc(object), self.preformat, fdict, cdict)
@@ -149,10 +156,20 @@ class DefaultFormatter(pydoc.HTMLDoc):
 
         return result
 
+    def hasPage(self, name):
+        """Whether the module of this name is in a package that has pages"""
+        return name.split(".")[0] in self.documented
+
+    def modulelink(self, object):
+        """Make a link for a module, or its name alone where it has no page"""
+        if self.hasPage(object.__name__):
+            return super().modulelink(object)
+        return object.__name__
+
     def classlink(self, object, modname):
-        """Make a link for a class."""
+        """Make a link for a class, or its name alone where its module has no page"""
         name, module = object.__name__, sys.modules.get(object.__module__)
-        if hasattr(module, name) and getattr(module, name) is object:
+        if self.hasPage(object.__module__) and getattr(module, name, None) is object:
             return '<a href="%s.html#%s">%s</a>' % (module.__name__, name, name)
         return pydoc.classname(object, modname)
 
