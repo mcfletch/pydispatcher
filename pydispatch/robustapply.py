@@ -8,7 +8,7 @@ those which are acceptable.
 import sys
 from functools import lru_cache
 from types import CodeType, FunctionType, MethodType
-from typing import Any, Callable
+from typing import Any as AnyType, Callable
 
 if sys.hexversion >= 0x3000000:
     im_func = '__func__'
@@ -22,7 +22,7 @@ else:
     func_code = 'func_code'
 
 
-def function(receiver: Any) -> tuple[Callable[..., Any], CodeType, int]:
+def function(receiver: AnyType) -> tuple[Callable[..., AnyType], CodeType, int]:
     """Get function-like callable object for given receiver
 
     returns (function_or_method, codeObject, fromMethod)
@@ -89,7 +89,7 @@ def _signature(codeObject: CodeType) -> tuple[bool, int, tuple[str, ...],
     )
 
 
-def robustApply(receiver: Any, *arguments: Any, **named: Any) -> Any:
+def robustApply(receiver: AnyType, *arguments: AnyType, **named: AnyType) -> AnyType:
     """Call receiver with arguments and an appropriate subset of named
 
     The effect of this wrapper is to allow for specifying a large number

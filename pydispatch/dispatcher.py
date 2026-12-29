@@ -77,42 +77,43 @@ WEAKREF_TYPES = (weakref.ReferenceType, saferef.BoundMethodWeakref)
 connections: dict[int, dict[AnyType, list[AnyType]]] = {}
 senders: dict[int, AnyType] = {}
 sendersBack: dict[int, list[int]] = {}
-# { senderkey : { signal : set(id(receiver)) } } -- an O(1) presence mirror of
+# { senderkey : { signal : set(receiver) } } -- an O(1) presence mirror of
 # the connections receiver lists. connect() consults it to skip the O(len)
-# dedup scan in _removeOldBackRefs when a receiver is provably not yet
-# registered for a (senderkey, signal); without it, wiring N receivers to one
-# shared sender is O(N^2) (a 10k-node scene spent ~25s here on the first frame,
-# every node-path depending on one shared parent Transform's fields). The index
-# is an optimisation hint only: a stale "present" entry costs one harmless scan,
-# and every real append records itself here, so "absent" is always trustworthy.
-_receiverIndex: dict[int, dict[AnyType, set[int]]] = {}
+# dedup scan in _removeOldBackRefs when a receiver is not yet registered for a
+# (senderkey, signal), so that wiring N receivers to one shared sender is O(N).
+# It holds what the lists hold and compares as they do, by equality: each
+# weakref.ref(function, callback) is a new object, equal to the one before.
+# A stale "present" entry costs one scan, and every append records itself here.
+_receiverIndex: dict[int, dict[AnyType, set[AnyType]]] = {}
 
 
-def _indexContains(senderkey: AnyType, signal: AnyType, receiverID: int) -> bool:
+def _indexContains(senderkey: AnyType, signal: AnyType, receiver: AnyType) -> bool:
+    """Whether receiver may be registered; True for one that cannot be hashed, which the index does not hold"""
     try:
-        return receiverID in _receiverIndex[senderkey][signal]
-    except (KeyError, TypeError):
-        return False
+        hash(receiver)
+    except TypeError:
+        return True
+    return receiver in _receiverIndex.get(senderkey, {}).get(signal, ())
 
 
-def _indexAdd(senderkey: AnyType, signal: AnyType, receiverID: int) -> None:
+def _indexAdd(senderkey: AnyType, signal: AnyType, receiver: AnyType) -> None:
     try:
-        _receiverIndex.setdefault(senderkey, {}).setdefault(signal, set()).add(receiverID)
+        _receiverIndex.setdefault(senderkey, {}).setdefault(signal, set()).add(receiver)
     except (TypeError, AttributeError):
         pass
 
 
-def _indexDiscard(senderkey: AnyType, signal: AnyType, receiverID: int) -> None:
+def _indexDiscard(senderkey: AnyType, signal: AnyType, receiver: AnyType) -> None:
     try:
         bysignal = _receiverIndex[senderkey]
-        ids = bysignal[signal]
+        found = bysignal[signal]
+        found.discard(receiver)
     except (KeyError, TypeError):
         return
-    ids.discard(receiverID)
-    if not ids:
-        del bysignal[signal]
+    if not found:
+        bysignal.pop(signal, None)
         if not bysignal:
-            del _receiverIndex[senderkey]
+            _receiverIndex.pop(senderkey, None)
 
 
 def _indexDropSender(senderkey: AnyType) -> None:
@@ -205,10 +206,10 @@ def connect(receiver: AnyType, signal: AnyType = Any, sender: AnyType = Any,
     # this receiver in the set, including back-references
     if signal in signals:
         receivers = signals[signal]
-        # The dedup scan is only meaningful when this exact receiver might
+        # The dedup scan is only meaningful when this receiver might
         # already be registered here; the presence index answers that in O(1),
         # turning an O(N^2) shared-sender wire-up into O(N).
-        if _indexContains(senderkey, signal, receiverID):
+        if _indexContains(senderkey, signal, receiver):
             _removeOldBackRefs(senderkey, signal, receiver, receivers)
     else:
         receivers = signals[signal] = []
@@ -219,7 +220,7 @@ def connect(receiver: AnyType, signal: AnyType = Any, sender: AnyType = Any,
         current.append(senderkey)
 
     receivers.append(receiver)
-    _indexAdd(senderkey, signal, receiverID)
+    _indexAdd(senderkey, signal, receiver)
 
 
 
@@ -521,7 +522,7 @@ def _removeReceiver(receiver: AnyType) -> None:
                             receivers.remove( receiver )
                         except ValueError:
                             pass
-                        _indexDiscard(senderkey, signal, backKey)
+                        _indexDiscard(senderkey, signal, receiver)
                     _cleanupConnections(senderkey, signal)
 
 def _cleanupConnections(senderkey: AnyType, signal: AnyType) -> None:
@@ -590,7 +591,7 @@ def _removeOldBackRefs(senderkey: AnyType, signal: AnyType, receiver: AnyType,
     else:
         oldReceiver = receivers[index]
         del receivers[index]
-        _indexDiscard(senderkey, signal, id(oldReceiver))
+        _indexDiscard(senderkey, signal, oldReceiver)
         found = 0
         signals = connections.get(signal)
         if signals is not None:

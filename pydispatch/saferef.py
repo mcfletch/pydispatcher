@@ -2,7 +2,7 @@
 import weakref
 import traceback
 import sys
-from typing import Any, Callable, ClassVar, Optional
+from typing import Any as AnyType, Callable, ClassVar, Optional
 
 if sys.hexversion >= 0x3000000:
     im_func = '__func__'
@@ -12,8 +12,8 @@ else:
     im_self = 'im_self'
 
 
-def safeRef(target: Any,
-            onDelete: Optional[Callable[[Any], None]] = None) -> Any:
+def safeRef(target: AnyType,
+            onDelete: Optional[Callable[[AnyType], None]] = None) -> AnyType:
     """Return a *safe* weak reference to a callable target
 
     target -- the object to be weakly referenced, if it's a
@@ -80,8 +80,8 @@ class BoundMethodWeakref(object):
         'weakref.WeakValueDictionary[tuple[int, int], BoundMethodWeakref]'
     ] = weakref.WeakValueDictionary()
 
-    def __new__(cls, target: Any,
-                onDelete: Optional[Callable[[Any], None]] = None,  # noqa: ARG004 __new__ takes the arguments __init__ is called with; __init__ records it
+    def __new__(cls, target: AnyType,
+                onDelete: Optional[Callable[[AnyType], None]] = None,  # noqa: ARG004 __new__ takes the arguments __init__ is called with; __init__ records it
                 ) -> 'BoundMethodWeakref':
         """Create new instance or return current instance
 
@@ -105,8 +105,8 @@ class BoundMethodWeakref(object):
             # base.__init__(target, onDelete, *arguments, **named)
             return base
 
-    def __init__(self, target: Any,
-                 onDelete: Optional[Callable[[Any], None]] = None) -> None:
+    def __init__(self, target: AnyType,
+                 onDelete: Optional[Callable[[AnyType], None]] = None) -> None:
         """Return a weak-reference-like instance for a bound method
 
         target -- the instance-method target for the weak
@@ -121,7 +121,7 @@ class BoundMethodWeakref(object):
             which will be passed a pointer to this object.
         """
 
-        def remove(_weak: Any, self: 'BoundMethodWeakref' = self) -> None:
+        def remove(_weak: AnyType, self: 'BoundMethodWeakref' = self) -> None:
             """Set self.isDead to true when method or instance is destroyed"""
             methods = self.deletionMethods[:]
             del self.deletionMethods[:]
@@ -143,7 +143,7 @@ class BoundMethodWeakref(object):
                         )
 
         current = getattr(self, 'deletionMethods', None) or []
-        if onDelete is not None:
+        if onDelete is not None and onDelete not in current:
             current.append(onDelete)
         self.deletionMethods = current
 
@@ -154,7 +154,7 @@ class BoundMethodWeakref(object):
         self.funcName = str(getattr(target, im_func).__name__)
 
     @classmethod
-    def calculateKey(cls, target: Any) -> tuple[int, int]:
+    def calculateKey(cls, target: AnyType) -> tuple[int, int]:
         """Calculate the reference key for this reference
 
         Currently this is a two-tuple of the id()'s of the
@@ -179,7 +179,7 @@ class BoundMethodWeakref(object):
 
     __bool__ = __nonzero__
 
-    def __call__(self) -> Any:
+    def __call__(self) -> AnyType:
         """Return a strong reference to the bound method
 
         If the target cannot be retrieved, then will
