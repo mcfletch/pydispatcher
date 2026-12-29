@@ -8,7 +8,8 @@
 
 <p class="introduction">PyDispatcher provides the Python programmer
 with a multiple-producer-multiple-consumer signal-registration and
-routing infrastructure for use in multiple contexts. The
+routing infrastructure for use in multiple contexts. Sometimes this 
+is referred to as the <strong>observable</strong> pattern. The
 mechanism
 of PyDispatcher started life as a highly rated <a href="http://aspn.activestate.com/ASPN/Cookbook/Python/Recipe/87056">recipe</a>
 in the <a href="http://aspn.activestate.com/ASPN/Python/Cookbook/">Python
@@ -19,8 +20,7 @@ various applications. It is primarily maintained by <a href="http://www.vrplumbe
 of the project provides the Django web framework's "signal" system.
 </p>
 
-<p>To be more concrete about what PyDispatcher does for you:
-</p>
+<p>To be more concrete about what PyDispatcher does for you:</p>
 
 <ul>
 
@@ -99,8 +99,7 @@ currently the major source of information regarding usage.
 </p>
 
 <p>PyDispatcher welcomes contributions, suggestions, and feedback from
-users in the pydispatcher-dev <a href="http://lists.sourceforge.net/lists/listinfo/pydispatcher-devel">mailing
-list</a>.</p>
+users in the <a href="https://github.com/mcfletch/pydispatcher">Github project</a>.</p>
 <h2>Usage</h2>
 <p>To set up a function to receive signals:</p>
 <pre>from pydispatch import dispatcher
@@ -187,11 +186,12 @@ raised by a tap propagates from <code>send</code>, and <code>sendRobust</code> l
     print( 'sent', signal, 'by', sender )
 dispatcher.tap( watch )
 </pre>
+<p>Taps were introduced in the 3.0.0 release.</p>
 <h3>Real World Examples</h3>
 <p>OpenGLContext uses PyDispatcher to provide a link between PyVRML97
 (model level) and OpenGLContext (the controller and view levels).
 Changes to fields in the model 
-<a href="https://github.com/mcfletch/pyvrml97/blob/master/vrml/field.py#L98">send events</a>,
+<a href="https://github.com/mcfletch/pyvrml97/blob/master/vrml/event.py#L37">send events</a>,
 as do changes to 
 <a href="https://github.com/mcfletch/pyvrml97/blob/master/vrml/olist.py#L50">object lists</a>.
 A <a href="https://github.com/mcfletch/pyvrml97/blob/master/vrml/cache.py">cache</a> 
@@ -215,9 +215,7 @@ Twisted and PyQt specific support</li>
     <li>Rewritten with a more limited interface, but higher
 performance; requires that signals be objects of a given type, and
 eliminates Any registrations. Registrations are on the signal
-objects.
-
-    </li>
+objects.</li>
   </ul>
 
 </ul>
@@ -239,6 +237,7 @@ objects.
   </li>
   <li>Version 2.0.7
     <ul>
+      <li>Further packaging fixes</li>
     </ul>
   </li>
   <li>Version 2.0.6
